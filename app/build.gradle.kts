@@ -65,7 +65,9 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.4.1")
 
     // Vosk for Android (DO NOT exclude JNA)
-    implementation("com.alphacephei:vosk-android:0.3.46")
+    implementation("com.alphacephei:vosk-android:0.3.46") {
+        exclude(group = "net.java.dev.jna", module = "jna")
+    }
 
     // JNA Android version with native libraries
 
