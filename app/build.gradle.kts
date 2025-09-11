@@ -70,6 +70,7 @@ dependencies {
     }
 
     // JNA Android version with native libraries
+    implementation("net.java.dev.jna:jna:5.17.0")
 
     // Coroutines + ONNX
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
