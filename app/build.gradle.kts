@@ -60,28 +60,17 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 
-
-    // Exoplayer
+    // ExoPlayer
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
 
-    // FFmpegKit (hosted on MavenCentral/JitPack)
-//    implementation("com.arthenica:ffmpeg-kit-full:4.5.LTS")
-//     or fallback:
-//    implementation("com.github.tanersener:ffmpeg-kit:4.4.LTS")
+    // Vosk for Android (DO NOT exclude JNA)
+    implementation("com.alphacephei:vosk-android:0.3.46")
 
-    // Vosk (alphacephei repo)
-    // Vosk (exclude bundled JNA)
-    implementation("com.alphacephei:vosk-android:0.3.46") {
-        exclude(group = "net.java.dev.jna", module = "jna")
-    }
-////    implementation("net.java.dev.jna:jna:5.12.1")
-//
-//    // JNA with Android native libs (.so files)
-    implementation("net.java.dev.jna:jna:5.17.0")
+    // JNA Android version with native libraries
 
     // Coroutines + ONNX
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.0")
-
 }
+
