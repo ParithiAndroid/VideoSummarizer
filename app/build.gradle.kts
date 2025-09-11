@@ -14,6 +14,10 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
+
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
     }
 
     buildTypes {
@@ -67,8 +71,14 @@ dependencies {
 //    implementation("com.github.tanersener:ffmpeg-kit:4.4.LTS")
 
     // Vosk (alphacephei repo)
-    implementation("com.alphacephei:vosk-android:0.3.46")
-    implementation("net.java.dev.jna:jna:5.12.1")
+    // Vosk (exclude bundled JNA)
+    implementation("com.alphacephei:vosk-android:0.3.46") {
+        exclude(group = "net.java.dev.jna", module = "jna")
+    }
+//    implementation("net.java.dev.jna:jna:5.12.1")
+
+    // JNA with Android native libs (.so files)
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
 
     // Coroutines + ONNX
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
