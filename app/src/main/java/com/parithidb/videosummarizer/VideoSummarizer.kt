@@ -4,32 +4,84 @@ import android.content.Context
 import android.media.*
 import android.net.Uri
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import java.io.InputStream
 
 object VideoSummarizer {
 
     private var voskModel: Model? = null
 
-    fun init(context: Context, modelPath: String) {
-        voskModel = Model(modelPath)
+    /**
+     * Initialize Vosk model. If not copied to internal storage yet, copy from assets/raw.
+     *
+     * @param context application context
+     * @param assetModelName name of the model folder inside assets (e.g. "model-small-en-us-0.15")
+     * @param listener callback for download/extraction progress
+     */
+    suspend fun init(
+        context: Context,
+        assetModelName: String,
+        listener: (progress: Int) -> Unit = {}
+    ) = withContext(Dispatchers.IO) {
+        val modelDir = File(context.filesDir, assetModelName)
+        if (!modelDir.exists()) {
+            copyAssetsToInternalStorage(context, assetModelName, modelDir, listener)
+        }
+        voskModel = Model(modelDir.absolutePath)
     }
 
+    /**
+     * Transcribe a video to text using Vosk (offline).
+     */
     suspend fun transcribeVideo(
         context: Context,
         videoUri: Uri
-    ): String {
+    ): String = withContext(Dispatchers.IO) {
         val audioFile = File(context.cacheDir, "temp_audio.wav")
 
-        // Step 1: Extract Audio using MediaExtractor
+        // Step 1: Extract Audio using MediaExtractor/MediaCodec
         extractAudio(context, videoUri, audioFile)
 
         // Step 2: Run Vosk STT
-        return runSTT(audioFile)
+        runSTT(audioFile)
+    }
+
+    // -----------------------------
+    // Internals
+    // -----------------------------
+
+    private fun copyAssetsToInternalStorage(
+        context: Context,
+        assetFolder: String,
+        outDir: File,
+        listener: (progress: Int) -> Unit
+    ) {
+        outDir.mkdirs()
+        val assetManager = context.assets
+        val files = assetManager.list(assetFolder) ?: return
+
+        val totalFiles = files.size
+        var copiedFiles = 0
+
+        for (fileName in files) {
+            val outFile = File(outDir, fileName)
+            if (outFile.exists()) continue
+
+            assetManager.open("$assetFolder/$fileName").use { inputStream ->
+                FileOutputStream(outFile).use { outputStream ->
+                    inputStream.copyTo(outputStream)
+                }
+            }
+
+            copiedFiles++
+            val progress = (copiedFiles * 100) / totalFiles
+            listener(progress)
+        }
     }
 
     private fun extractAudio(context: Context, videoUri: Uri, outputFile: File) {
@@ -39,13 +91,15 @@ object VideoSummarizer {
         // Find the first audio track
         val audioTrackIndex = (0 until extractor.trackCount)
             .firstOrNull { i ->
-                extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+                extractor.getTrackFormat(i)
+                    .getString(MediaFormat.KEY_MIME)
+                    ?.startsWith("audio/") == true
             } ?: throw IllegalArgumentException("No audio track found in video")
 
         val format = extractor.getTrackFormat(audioTrackIndex)
         val mime = format.getString(MediaFormat.KEY_MIME)!!
-
         extractor.selectTrack(audioTrackIndex)
+
         val codec = MediaCodec.createDecoderByType(mime)
         codec.configure(format, null, null, 0)
         codec.start()
@@ -53,10 +107,7 @@ object VideoSummarizer {
         val outputStream = FileOutputStream(outputFile)
         writeWavHeader(outputStream, 1, 16000) // mono, 16kHz
 
-        val inputBuffers = codec.inputBuffers
-        val outputBuffers = codec.outputBuffers
         val bufferInfo = MediaCodec.BufferInfo()
-
         var sawInputEOS = false
         var sawOutputEOS = false
 
@@ -64,25 +115,19 @@ object VideoSummarizer {
             if (!sawInputEOS) {
                 val inputBufferIndex = codec.dequeueInputBuffer(10000)
                 if (inputBufferIndex >= 0) {
-                    val inputBuffer = inputBuffers[inputBufferIndex]
+                    val inputBuffer = codec.getInputBuffer(inputBufferIndex)!!
                     val sampleSize = extractor.readSampleData(inputBuffer, 0)
 
                     if (sampleSize < 0) {
                         codec.queueInputBuffer(
-                            inputBufferIndex,
-                            0,
-                            0,
-                            0,
+                            inputBufferIndex, 0, 0, 0,
                             MediaCodec.BUFFER_FLAG_END_OF_STREAM
                         )
                         sawInputEOS = true
                     } else {
                         codec.queueInputBuffer(
-                            inputBufferIndex,
-                            0,
-                            sampleSize,
-                            extractor.sampleTime,
-                            0
+                            inputBufferIndex, 0, sampleSize,
+                            extractor.sampleTime, 0
                         )
                         extractor.advance()
                     }
@@ -91,7 +136,7 @@ object VideoSummarizer {
 
             val outputBufferIndex = codec.dequeueOutputBuffer(bufferInfo, 10000)
             if (outputBufferIndex >= 0) {
-                val outputBuffer = outputBuffers[outputBufferIndex]
+                val outputBuffer = codec.getOutputBuffer(outputBufferIndex)!!
                 val chunk = ByteArray(bufferInfo.size)
                 outputBuffer.get(chunk)
                 outputBuffer.clear()
@@ -119,7 +164,6 @@ object VideoSummarizer {
         header[1] = 'I'.code.toByte()
         header[2] = 'F'.code.toByte()
         header[3] = 'F'.code.toByte()
-        // file size unknown
         header[8] = 'W'.code.toByte()
         header[9] = 'A'.code.toByte()
         header[10] = 'V'.code.toByte()
@@ -152,7 +196,7 @@ object VideoSummarizer {
     }
 
     private fun convertTo16Bit(byteArray: ByteArray): ByteArray {
-        // Just return original data if already PCM16
+        // For now just return raw PCM (assuming already PCM16)
         return byteArray
     }
 
