@@ -1,3 +1,5 @@
+@file:JvmName("VideoSummarizer")
+
 package com.parithidb.videosummarizer
 
 import ai.onnxruntime.OnnxTensor
@@ -6,7 +8,9 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.media.*
 import android.net.Uri
+import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -20,53 +24,66 @@ object VideoSummarizer {
     private var ortSession: OrtSession? = null
     private var ortEnv: OrtEnvironment? = null
 
-    fun initFromJava(context: Context, modelAssetPath: String, progressListener: ((Int) -> Unit)? = null) {
+    @JvmStatic
+    fun initFromJava(
+        context: Context,
+        modelAssetPath: String,
+        progressListener: ((Int) -> Unit)? = null
+    ) {
         CoroutineScope(Dispatchers.IO).launch {
             init(context, modelAssetPath, progressListener ?: {})
         }
     }
 
-    suspend fun init(context: Context, modelAssetPath: String, listener: (Int) -> Unit) = withContext(Dispatchers.IO) {
-        // Copy model from assets to internal storage
-        val modelFile = File(context.filesDir, "whisper_model.onnx")
-        if (!modelFile.exists()) {
-            context.assets.open(modelAssetPath).use { input ->
-                FileOutputStream(modelFile).use { output ->
-                    input.copyTo(output)
+    suspend fun init(context: Context, modelAssetPath: String, listener: (Int) -> Unit) =
+        withContext(Dispatchers.IO) {
+            // Copy model from assets to internal storage
+            val modelFile = File(context.filesDir, "whisper_model.onnx")
+            if (!modelFile.exists()) {
+                context.assets.open(modelAssetPath).use { input ->
+                    FileOutputStream(modelFile).use { output ->
+                        input.copyTo(output)
+                    }
                 }
+                listener(100)
             }
-            listener(100)
+
+            // Initialize ONNX Runtime
+            ortEnv = OrtEnvironment.getEnvironment()
+            ortSession = ortEnv!!.createSession(modelFile.absolutePath, OrtSession.SessionOptions())
         }
 
-        // Initialize ONNX Runtime
-        ortEnv = OrtEnvironment.getEnvironment()
-        ortSession = ortEnv!!.createSession(modelFile.absolutePath, OrtSession.SessionOptions())
-    }
-
-    fun transcribeVideoFromJava(context: Context, videoUri: Uri, callback: (String?) -> Unit) {
+    @RequiresApi(Build.VERSION_CODES.N)
+    @JvmStatic
+    fun transcribeVideoFromJava(
+        context: Context,
+        videoUri: Uri,
+        callback: java.util.function.Function<String?, Void>
+    ) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val transcript = transcribeVideo(context, videoUri)
                 withContext(Dispatchers.Main) {
-                    callback(transcript)
+                    callback.apply(transcript)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
                 withContext(Dispatchers.Main) {
-                    callback(null)
+                    callback.apply(null)
                 }
             }
         }
     }
 
-    suspend fun transcribeVideo(context: Context, videoUri: Uri): String = withContext(Dispatchers.IO) {
-        // Extract audio to WAV
-        val audioFile = File(context.cacheDir, "temp_audio.wav")
-        extractAudio(context, videoUri, audioFile)
+    suspend fun transcribeVideo(context: Context, videoUri: Uri): String =
+        withContext(Dispatchers.IO) {
+            // Extract audio to WAV
+            val audioFile = File(context.cacheDir, "temp_audio.wav")
+            extractAudio(context, videoUri, audioFile)
 
-        // Run ONNX Whisper
-        return@withContext runWhisper(audioFile)
-    }
+            // Run ONNX Whisper
+            return@withContext runWhisper(audioFile)
+        }
 
     // -----------------------------
     // Audio Extraction (existing code)
@@ -105,10 +122,22 @@ object VideoSummarizer {
                     val sampleSize = extractor.readSampleData(inputBuffer, 0)
 
                     if (sampleSize < 0) {
-                        codec.queueInputBuffer(inputBufferIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        codec.queueInputBuffer(
+                            inputBufferIndex,
+                            0,
+                            0,
+                            0,
+                            MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                        )
                         sawInputEOS = true
                     } else {
-                        codec.queueInputBuffer(inputBufferIndex, 0, sampleSize, extractor.sampleTime, 0)
+                        codec.queueInputBuffer(
+                            inputBufferIndex,
+                            0,
+                            sampleSize,
+                            extractor.sampleTime,
+                            0
+                        )
                         extractor.advance()
                     }
                 }
@@ -172,7 +201,8 @@ object VideoSummarizer {
     // Whisper ONNX Inference
     // -----------------------------
     private fun runWhisper(audioFile: File): String {
-        val session = ortSession ?: throw IllegalStateException("ONNX Whisper model not initialized")
+        val session =
+            ortSession ?: throw IllegalStateException("ONNX Whisper model not initialized")
 
         // 1. Load audio as FloatArray (normalized -1.0 to 1.0)
         val audioData = wavToFloatArray(audioFile)
