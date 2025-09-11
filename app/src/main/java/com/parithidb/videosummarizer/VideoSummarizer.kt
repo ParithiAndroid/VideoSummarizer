@@ -47,6 +47,28 @@ object VideoSummarizer {
     /**
      * Transcribe a video to text using Vosk (offline).
      */
+
+    fun transcribeVideoFromJava(
+        context: Context,
+        uri: Uri,
+        callback: (String?) -> Unit
+    ) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val result = transcribeVideo(context, uri)
+                withContext(Dispatchers.Main) {
+                    callback(result)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                withContext(Dispatchers.Main) {
+                    callback(null)
+                }
+            }
+        }
+    }
+
+
     suspend fun transcribeVideo(
         context: Context,
         videoUri: Uri
