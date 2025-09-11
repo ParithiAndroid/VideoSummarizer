@@ -4,7 +4,9 @@ import android.content.Context
 import android.media.*
 import android.net.Uri
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -23,6 +25,13 @@ object VideoSummarizer {
      * @param assetModelName name of the model folder inside assets (e.g. "model-small-en-us-0.15")
      * @param listener callback for download/extraction progress
      */
+
+    fun initFromJava(context: Context, modelPath: String, progressListener: ((Int) -> Unit)?) {
+        CoroutineScope(Dispatchers.IO).launch {
+            init(context, modelPath, progressListener ?: {})
+        }
+    }
+
     suspend fun init(
         context: Context,
         assetModelName: String,
