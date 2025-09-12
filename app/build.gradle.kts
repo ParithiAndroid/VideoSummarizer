@@ -65,12 +65,10 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.4.1")
 
     // Vosk for Android (DO NOT exclude JNA)
-    implementation("com.alphacephei:vosk-android:0.3.46") {
-        exclude(group = "net.java.dev.jna", module = "jna")
-    }
+    implementation("com.alphacephei:vosk-android:0.3.46")
 
     // JNA Android version with native libraries
-    implementation("net.java.dev.jna:jna:5.17.0")
+//    implementation("net.java.dev.jna:jna:5.17.0")
 
     // Coroutines + ONNX
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
